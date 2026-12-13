@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirTracker</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
+<script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#5d6675;--grid:#e3e6eb;--line:#d5d9e0;
+  --ok:#1f9d55;--late:#c77700;--off:#d1342f;--comfort:rgba(31,157,85,.08);--accent:#2563eb;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--fg:#e4e7ec;--muted:#9aa3b2;--grid:#2c3340;
+  --line:#353d4b;--ok:#3fbf74;--late:#f0a43a;--off:#ff6b66;--comfort:rgba(63,191,116,.10);--accent:#60a5fa;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:18px;margin:0}
+h2{font-size:15px;margin:0}
+header.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-bottom:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--nc);border-radius:10px;padding:10px}
+.tile.late{box-shadow:inset 0 0 0 2px var(--late)}
+.tile.offline{box-shadow:inset 0 0 0 2px var(--off)}
+.tile .head{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.badge{font-size:12px;font-weight:600;border-radius:10px;padding:1px 8px;color:#fff;white-space:nowrap}
+.badge.ok{background:var(--ok)}.badge.late{background:var(--late)}.badge.offline{background:var(--off)}
+.badge.mold{background:#7c3aed}
+.big{font-size:26px;font-weight:600;margin:4px 0 0}
+.muted{color:var(--muted);font-size:12.5px}
+.warn{color:var(--off);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row label{display:flex;gap:4px;align-items:center}
+#legend button{border-left:5px solid var(--nc)}
+#legend button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.chart{position:relative;margin-top:6px}
+.chart .ttl{font-size:12.5px;color:var(--muted)}
+.tip{position:absolute;z-index:5;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;
+  padding:5px 7px;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.uplot .u-select{background:rgba(37,99,235,.18)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--grid)}
+.tablewrap{overflow-x:auto}
+#err{background:var(--off);color:#fff;border-radius:8px;padding:6px 10px;margin-bottom:10px}
+details.card summary{cursor:pointer;font-weight:600}
+.admin fieldset{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:8px}
+.admin input[type=url],.admin input.sha{min-width:min(100%,320px)}
+@media (max-width:600px){body{padding:6px}.big{font-size:22px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>AirTracker</h1>
+  <div class="row">
+    <button id="unit" type="button" aria-label="Toggle temperature unit">°C</button>
+    <button id="reload" type="button">Refresh</button>
+  </div>
+</header>
+<div id="err" role="alert" hidden></div>
+<section id="tiles" aria-label="Nodes"></section>
+
+<section class="card" aria-label="Charts">
+  <div class="row" id="presets" role="group" aria-label="Range">
+    <button type="button" data-p="24h">24h</button><button type="button" data-p="7d">7d</button>
+    <button type="button" data-p="30d">30d</button><button type="button" data-p="1y">1y</button>
+    <button type="button" data-p="All">All</button>
+    <label>From <input type="date" id="from"></label>
+    <label>To <input type="date" id="to"></label>
+    <button type="button" id="applyDates">Apply</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <div class="row" id="legend" role="group" aria-label="Show or hide nodes"></div>
+    <label><input type="checkbox" id="dewOn"> Dew point</label>
+    <span class="muted" id="level"></span>
+  </div>
+  <div class="chart" id="cT"><div class="ttl" id="tT">Temperature</div><div class="tip" hidden></div></div>
+  <div class="chart" id="cH"><div class="ttl">Relative humidity (%)</div><div class="tip" hidden></div></div>
+  <div class="chart" id="cP"><div class="ttl">Pressure (hPa)</div><div class="tip" hidden></div></div>
+  <div class="chart" id="cO"><div class="ttl">Overview (all data, temperature): drag to select a range</div></div>
+  <p class="muted">Drag on a chart to zoom. Shaded areas: comfort zone 20–24 °C and 40–60 % RH.</p>
+</section>
+
+<section class="card" aria-label="Summary">
+  <div class="row" style="justify-content:space-between"><h2>Summary of selected range</h2>
+    <button type="button" id="csv">Export CSV</button></div>
+  <div class="tablewrap"><table id="summary"></table></div>
+</section>
+
+<details class="card admin">
+  <summary>Admin</summary>
+  <p><label>Admin key <input type="password" id="akey" autocomplete="off"></label>
+    <span class="muted">Kept for this browser session only.</span></p>
+  <fieldset><legend>Rename node</legend><div class="row">
+    <label>Node <select class="nodesel" id="rnNode"></select></label>
+    <label>New name <input id="rnName" maxlength="40"></label>
+    <button type="button" id="rnGo">Rename</button></div></fieldset>
+  <fieldset><legend>Delete data before a date</legend><div class="row">
+    <label>Before <input type="date" id="delDate"></label>
+    <button type="button" id="delGo">Delete…</button></div></fieldset>
+  <fieldset><legend>Raw data retention</legend><div class="row">
+    <label>Days (1–365) <input type="number" id="retDays" min="1" max="365" step="1" value="30"></label>
+    <button type="button" id="retGo">Save</button></div></fieldset>
+  <fieldset><legend>Timezone (daily buckets)</legend><div class="row">
+    <label>IANA name <input id="tz" placeholder="Europe/Berlin"></label>
+    <button type="button" id="tzGo">Save</button></div></fieldset>
+  <fieldset><legend>Firmware update (OTA)</legend><div class="row">
+    <label>Node <select class="nodesel" id="otaNode"></select></label>
+    <label>Image URL <input type="url" id="otaUrl" placeholder="http://192.168.1.10:8000/air.bin"></label>
+    <label>SHA-256 <input class="sha" id="otaSha" placeholder="required for http://" spellcheck="false"></label>
+    <button type="button" id="otaGo">Request update</button>
+    <button type="button" id="otaCancel">Cancel update</button></div>
+    <p class="muted">The node downloads the image after its next upload. State shows on its tile.</p></fieldset>
+  <p id="amsg" role="status"></p>
+</details>
+
+<script>
+'use strict';
+// ---------- local dev stub: open this file directly in a browser ----------
+if (typeof google === 'undefined') {
+  const D = 864e5, H = 36e5, now0 = Date.now(), start = now0 - 2 * 365 * D;
+  const N = [['a1', 'Living room'], ['b2', 'Cellar'], ['c3', 'Attic']];
+  const T = (k, x) => 21 - k * 4 + 2.5 * Math.sin(x / D * 2 * Math.PI) + 5 * Math.sin(x / D / 365 * 2 * Math.PI) + Math.sin(x * 7e-7 + k);
+  const Hu = (k, x) => 48 + k * 9 + 9 * Math.sin(x / D * 2 * Math.PI + 1 + k);
+  const P = (k, x) => 1013 + 8 * Math.sin(x / (5 * D)) - k * 3;
+  const dewC = (t, h) => { const g = Math.log(h / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
+  const STUB = {
+    getStatus() {
+      const now = Date.now();
+      return { now, nodes: N.map(([id, name], k) => ({ id, name, status: ['ok', 'late', 'offline'][k],
+        last_seen: now - [40e3, 9 * 6e4, 3 * H][k], t: T(k, now), h: Hu(k, now), p: P(k, now), dew: dewC(T(k, now), Hu(k, now)),
+        rssi: -55 - k * 12, fw: '1.0.' + k, glitches: k * 2, sensor_ok: k !== 2, mold: k === 1, upload_interval: 300,
+        ota_state: ['pending', '', 'failed:sha256'][k] })) };
+    },
+    getSeries(from, to) {
+      const span = to - from, level = span <= 7 * D ? 'raw' : span <= 366 * D ? 'hourly' : 'daily', nodes = {};
+      N.forEach(([id, name], k) => {
+        const step = level === 'raw' ? 6e4 * (k + 1) : level === 'hourly' ? H : 24 * H, n = nodes[id] = { name, x: [], t: [], h: [], p: [], d: [] };
+        if (level !== 'raw') ['tMin', 'tMax', 'hMin', 'hMax', 'pMin', 'pMax'].forEach(c => n[c] = []);
+        const end = Math.min(to, Date.now() - (k === 2 ? 3 * H : 0));
+        for (let x = Math.ceil(Math.max(from, start) / step) * step + k * 7e3; x <= end; x += step) {
+          const gap = k === 2 && x > now0 - 3 * D && x < now0 - 2 * D, t = gap ? null : T(k, x), h = gap ? null : Hu(k, x), p = gap ? null : P(k, x);
+          n.x.push(x); n.t.push(t); n.h.push(h); n.p.push(p); n.d.push(gap ? null : dewC(t, h));
+          if (n.tMin) { n.tMin.push(t && t - 1.5); n.tMax.push(t && t + 1.5); n.hMin.push(h && h - 6); n.hMax.push(h && h + 6); n.pMin.push(p && p - 2); n.pMax.push(p && p + 2); }
+        }
+      });
+      return { level, nodes };
+    },
+  };
+  ['adminRename', 'adminSetRetention', 'adminSetTimezone', 'adminRequestOta', 'adminCancelOta'].forEach(f => STUB[f] = key => { if (!key) throw new Error('Bad admin key'); return { ok: true }; });
+  STUB.adminDeleteBefore = key => { if (!key) throw new Error('Bad admin key'); return { ok: true, rawDeleted: 0, hourlyDeleted: 0 }; };
+  const mk = (ok, fail) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? f => mk(f, fail) : k === 'withFailureHandler' ? f => mk(ok, f)
+    : (...a) => setTimeout(() => { let r; try { r = STUB[k](...a); } catch (e) { return fail && fail(e); } ok && ok(r); }, 150) });
+  window.google = { script: { run: mk() } };
+}
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const rpc = (name, ...args) => new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[name](...args));
+const errMsg = e => (e && e.message) || String(e);
+const store = (s, k, v) => { try { return v === undefined ? window[s].getItem(k) : window[s].setItem(k, v); } catch (e) { return null; } };
+const D = 864e5;
+const PALETTE = ['#3b82f6', '#f97316', '#10b981', '#a855f7', '#ef4444', '#14b8a6', '#eab308', '#ec4899'];
+const colorOf = {};
+const color = id => colorOf[id] || (colorOf[id] = PALETTE[Object.keys(colorOf).length % PALETTE.length]);
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const dewPt = (t, h) => { if (t == null || h == null || h <= 0) return null; const g = Math.log(h / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
+const day = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const fromDay = s => new Date(s + 'T00:00').getTime();
+
+let F = store('localStorage', 'air_unit') === 'F';
+const toU = v => v == null ? v : F ? v * 9 / 5 + 32 : v;
+const KINDS = [
+  { k: 't', el: '#cT', h: 220, temp: true, comfort: [20, 24], dec: 1, unit: () => F ? '°F' : '°C' },
+  { k: 'h', el: '#cH', h: 170, comfort: [40, 60], dec: 0, unit: () => '%' },
+  { k: 'p', el: '#cP', h: 170, dec: 1, unit: () => 'hPa' },
+];
+const fmt = (v, K) => v == null ? '–' : v.toFixed(K.dec) + (K.k === 'h' ? ' %' : ' ' + K.unit());
+
+function showErr(e) { const b = $('#err'); b.textContent = e ? errMsg(e) : ''; b.hidden = !e; }
+
+// ---------- state ----------
+let status = null, series = null, ovData = null, charts = [], ov = null;
+let range = { from: Date.now() - D, to: Date.now() }, live = '24h', loadTimer = 0, seq = 0, allFirst = null;
+let dewOn = store('localStorage', 'air_dew') === '1';
+const hidden = new Set();
+if (typeof uPlot === 'undefined') showErr('Chart library (uPlot) failed to load from cdn.jsdelivr.net.');
+else uPlot.sync('air');
+
+// ---------- status tiles ----------
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 120 ? s + ' s ago' : s < 7200 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago';
+}
+function renderTiles() {
+  if (!status) return;
+  const K = KINDS;
+  $('#tiles').innerHTML = status.nodes.map(n => {
+    const st = n.status === 'late' ? 'late' : n.status === 'offline' ? 'offline' : 'ok';
+    const dew = n.dew != null ? n.dew : dewPt(n.t, n.h);
+    return `<article class="tile ${st}" style="--nc:${color(n.id)}">
+      <div class="head"><h2>${esc(n.name || n.id)}</h2><span class="badge ${st}">${{ ok: 'OK', late: 'Late', offline: 'Offline' }[st]}</span></div>
+      <div class="big">${fmt(toU(n.t), K[0])}</div>
+      <div>${fmt(n.h, K[1])} · ${fmt(n.p, K[2])} · dew ${fmt(toU(dew), K[0])}</div>
+      <div class="muted">Last seen ${n.last_seen ? ago(status.now - n.last_seen) : 'never'}</div>
+      ${n.sensor_ok === false ? '<div class="warn">Sensor missing</div>' : ''}
+      ${n.mold ? '<div><span class="badge mold">Mold risk (RH &gt; 65 % for 6 h)</span></div>' : ''}
+      <div class="muted">RSSI ${n.rssi == null ? '–' : n.rssi + ' dBm'} · fw ${esc(n.fw || '–')} · glitches ${n.glitches == null ? '–' : n.glitches}</div>
+      ${n.ota_state ? `<div class="muted">OTA: <b>${esc(n.ota_state)}</b></div>` : ''}
+    </article>`;
+  }).join('') || '<p class="muted">No nodes yet.</p>';
+  for (const sel of document.querySelectorAll('.nodesel')) {
+    const v = sel.value;
+    sel.innerHTML = status.nodes.map(n => `<option value="${esc(n.id)}">${esc(n.name || n.id)} (${esc(n.id)})</option>`).join('');
+    if (v) sel.value = v;
+  }
+}
+function refreshStatus() {
+  return rpc('getStatus').then(s => { status = s; s.nodes.forEach(n => color(n.id)); renderTiles(); }).catch(showErr);
+}
+
+// ---------- data alignment ----------
+// Max gap before the line breaks: 5x the node's median step for raw, 3 buckets otherwise.
+function gapOf(x) {
+  if (series.level !== 'raw') return (series.level === 'hourly' ? 3 : 72) * 36e5;
+  const d = [];
+  for (let i = 1; i < x.length; i++) d.push(x[i] - x[i - 1]);
+  d.sort((a, b) => a - b);
+  return Math.max(6e5, 5 * (d[d.length >> 1] || 0));
+}
+// Union-of-timestamps join. Missing alignment points stay undefined (uPlot spans them);
+// real gaps are explicit null (uPlot breaks the line, spanGaps false).
+function join(parts) {
+  const set = new Set();
+  parts.forEach(p => {
+    p.x.forEach(v => set.add(v));
+    p.gaps = [];
+    for (let i = 1; i < p.x.length; i++) if (p.x[i] - p.x[i - 1] > p.gap) { const g = Math.round((p.x[i] + p.x[i - 1]) / 2); p.gaps.push(g); set.add(g); }
+  });
+  const xs = [...set].sort((a, b) => a - b), idx = new Map(xs.map((v, i) => [v, i])), out = [xs.map(v => v / 1000)];
+  parts.forEach(p => p.cols.forEach(c => {
+    const a = new Array(xs.length);
+    p.x.forEach((v, i) => { a[idx.get(v)] = c[i] == null ? null : c[i]; });
+    p.gaps.forEach(g => { if (a[idx.get(g)] === undefined) a[idx.get(g)] = null; });
+    out.push(a);
+  }));
+  return out;
+}
+const near = (a, i) => { for (let d = 0; d < 300; d++) { if (a[i - d] != null) return a[i - d]; if (a[i + d] != null) return a[i + d]; } return null; };
+
+// ---------- charts ----------
+function axes(label) {
+  const fg = cssVar('--muted'), grid = cssVar('--grid');
+  return [{ stroke: fg, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 } },
+    { stroke: fg, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, label, size: 56, labelSize: 18 }];
+}
+function comfortHook(K) {
+  return u => {
+    const [lo, hi] = K.comfort.map(v => K.temp ? toU(v) : v), c = u.ctx, b = u.bbox;
+    const y1 = u.valToPos(hi, 'y', true), y0 = u.valToPos(lo, 'y', true);
+    if (!isFinite(y0) || !isFinite(y1)) return;
+    c.save(); c.beginPath(); c.rect(b.left, b.top, b.width, b.height); c.clip();
+    c.fillStyle = cssVar('--comfort'); c.fillRect(b.left, y1, b.width, y0 - y1); c.restore();
+  };
+}
+function tipHook(K) {
+  return u => {
+    const t = u.root.parentNode.querySelector('.tip'), { idx, left, top } = u.cursor;
+    if (!u._meta || idx == null || left == null || left < 0) { t.hidden = true; return; }
+    let s = `<b>${new Date(u.data[0][idx] * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</b>`;
+    u._meta.forEach((m, i) => {
+      if (!m || m.kind !== 'avg' || !u.series[i].show) return;
+      const band = m.lo ? ` (${fmt(near(u.data[m.lo], idx), K)} – ${fmt(near(u.data[m.hi], idx), K)})` : '';
+      s += `<div><i style="background:${m.color}"></i>${esc(m.name)}: ${fmt(near(u.data[i], idx), K)}${band}</div>`;
+    });
+    t.innerHTML = s; t.hidden = false;
+    const o = u.over.getBoundingClientRect(), p = u.root.parentNode.getBoundingClientRect();
+    t.style.left = (o.left - p.left + (left > o.width / 2 ? left - t.offsetWidth - 12 : left + 12)) + 'px';
+    t.style.top = (o.top - p.top + Math.min(top || 0, Math.max(0, o.height - t.offsetHeight))) + 'px';
+  };
+}
+// Drag-select zooms by our own setScale on every chart (drag.setScale off), then refetches.
+function selectHook(u) {
+  const s = u.select;
+  if (s.width < 3) return;
+  const a = u.posToVal(s.left, 'x') * 1000, b = u.posToVal(s.left + s.width, 'x') * 1000;
+  if (u !== ov) u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+  applyRange(a, b, null);
+}
+const cursorOpts = sync => ({ ...(sync ? { sync: { key: 'air' } } : {}), drag: { x: true, y: false, setScale: false }, bind: { dblclick: () => null } });
+const width = el => Math.max(280, el.clientWidth);
+
+function build() {
+  charts.forEach(u => u.destroy()); charts = [];
+  renderLegend();
+  if (!series) return;
+  const ids = Object.keys(series.nodes);
+  $('#level').textContent = 'Detail: ' + series.level + (series.level === 'raw' ? '' : ' (band = min–max)');
+  $('#tT').textContent = 'Temperature (' + KINDS[0].unit() + ')' + (dewOn ? ', dashed = dew point' : '');
+  for (const K of KINDS) {
+    const parts = [], ser = [{}], bands = [], meta = [null];
+    for (const id of ids) {
+      const n = series.nodes[id], col = color(id), show = !hidden.has(id), cols = [];
+      const conv = a => K.temp ? a.map(toU) : a;
+      const add = (arr, s, m) => { cols.push(arr); ser.push(s); meta.push(m); return meta.length - 1; };
+      const avg = add(conv(n[K.k]), { label: n.name, stroke: col, width: 1.5, show }, { name: n.name, color: col, kind: 'avg' });
+      if (n[K.k + 'Min'] && n[K.k + 'Max']) {
+        const edge = { stroke: 'transparent', width: 1, show, points: { show: false } };
+        const lo = add(conv(n[K.k + 'Min']), { ...edge, label: n.name + ' min' }, { kind: 'min' });
+        const hi = add(conv(n[K.k + 'Max']), { ...edge, label: n.name + ' max' }, { kind: 'max' });
+        bands.push({ series: [hi, lo], fill: col + '26' });
+        Object.assign(meta[avg], { lo, hi });
+      }
+      if (K.temp && dewOn) add(conv(n.d || n.t.map((t, i) => dewPt(t, n.h[i]))), { label: n.name + ' dew', stroke: col, width: 1, dash: [5, 4], show },
+        { name: n.name + ' dew', color: col, kind: 'avg' });
+      parts.push({ x: n.x, cols, gap: gapOf(n.x) });
+    }
+    const el = $(K.el);
+    const hooks = { setSelect: [selectHook], setCursor: [tipHook(K)] };
+    if (K.comfort) hooks.drawClear = [comfortHook(K)];
+    const u = new uPlot({ width: width(el), height: K.h, cursor: cursorOpts(true), legend: { show: false },
+      scales: { x: { time: true } }, axes: axes(K.unit()), series: ser, bands, hooks }, join(parts), el);
+    u._meta = meta;
+    u.over.addEventListener('mouseleave', () => { u.root.parentNode.querySelector('.tip').hidden = true; });
+    u.setScale('x', { min: range.from / 1000, max: range.to / 1000 });
+    charts.push(u);
+  }
+  renderSummary();
+}
+
+function buildOverview() {
+  if (ov) { ov.destroy(); ov = null; }
+  if (!ovData) return;
+  const ids = Object.keys(ovData.nodes), save = series;
+  series = ovData; // gapOf reads the level
+  const parts = ids.map(id => ({ x: ovData.nodes[id].x, cols: [ovData.nodes[id].t.map(toU)], gap: gapOf(ovData.nodes[id].x) }));
+  series = save;
+  const el = $('#cO'), ax = axes('');
+  ax[1].show = false;
+  ov = new uPlot({ width: width(el), height: 80, cursor: { ...cursorOpts(false), points: { show: false } }, legend: { show: false },
+    scales: { x: { time: true } }, axes: ax, series: [{}, ...ids.map(id => ({ stroke: color(id), width: 1, show: !hidden.has(id) }))],
+    hooks: { setSelect: [selectHook] } }, join(parts), el);
+  markOverview();
+}
+function markOverview() {
+  if (!ov || ov.scales.x.min == null) return;
+  const l = Math.max(0, ov.valToPos(range.from / 1000, 'x')), r = Math.min(ov.over.clientWidth, ov.valToPos(range.to / 1000, 'x'));
+  ov.setSelect({ left: l, width: Math.max(2, r - l), top: 0, height: ov.over.clientHeight }, false);
+}
+
+function renderLegend() {
+  const src = series || ovData;
+  const ids = src ? Object.keys(src.nodes) : [];
+  $('#legend').innerHTML = ids.map(id => `<button type="button" data-id="${esc(id)}" style="--nc:${color(id)}" aria-pressed="${!hidden.has(id)}">${esc(src.nodes[id].name)}</button>`).join('');
+}
+
+// ---------- summary & CSV ----------
+function stats(avg, mn, mx) {
+  let lo = Infinity, hi = -Infinity, sum = 0, c = 0;
+  avg.forEach((v, i) => {
+    if (v == null) return;
+    sum += v; c++;
+    const a = mn ? mn[i] : v, b = mx ? mx[i] : v;
+    if (a != null && a < lo) lo = a;
+    if (b != null && b > hi) hi = b;
+  });
+  return c ? [lo, sum / c, hi] : [null, null, null];
+}
+function renderSummary() {
+  if (!series) return;
+  const ids = Object.keys(series.nodes);
+  const head = '<tr><th scope="col">Node</th>' + KINDS.map(K => `<th scope="col">${K.k === 't' ? 'Temperature' : K.k === 'h' ? 'Humidity' : 'Pressure'} min / avg / max</th>`).join('') + '</tr>';
+  $('#summary').innerHTML = head + ids.map(id => {
+    const n = series.nodes[id];
+    return `<tr><th scope="row"><span style="color:${color(id)}">■</span> ${esc(n.name)}</th>` + KINDS.map(K => {
+      const c = a => a && K.temp ? a.map(toU) : a;
+      return '<td>' + stats(c(n[K.k]), c(n[K.k + 'Min']), c(n[K.k + 'Max'])).map(v => fmt(v, K)).join(' / ') + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+}
+// CSV keeps °C (source of truth); in °F mode extra t_f / dew_f columns are added. Avg values only.
+function exportCsv() {
+  if (!series) return;
+  const r1 = v => v == null ? '' : Math.round(v * 100) / 100;
+  const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+  const rows = [['time_iso', 'node_id', 'name', 't_c', 'h_pct', 'p_hpa', 'dew_c'].concat(F ? ['t_f', 'dew_f'] : []).join(',')];
+  for (const [id, n] of Object.entries(series.nodes)) n.x.forEach((x, i) => {
+    const dw = n.d ? n.d[i] : dewPt(n.t[i], n.h[i]);
+    rows.push([new Date(x).toISOString(), q(id), q(n.name), r1(n.t[i]), r1(n.h[i]), r1(n.p[i]), r1(dw)]
+      .concat(F ? [r1(n.t[i] == null ? null : n.t[i] * 9 / 5 + 32), r1(dw == null ? null : dw * 9 / 5 + 32)] : []).join(','));
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+  a.download = `airtracker_${day(range.from)}_${day(range.to)}_${series.level}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- range & loading ----------
+const PRESETS = { '24h': D, '7d': 7 * D, '30d': 30 * D, '1y': 365 * D, All: null };
+function applyRange(from, to, preset) {
+  if (!(to - from >= 6e4)) return;
+  range = { from, to }; live = preset;
+  $('#from').value = day(from); $('#to').value = day(to);
+  document.querySelectorAll('#presets [data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === preset)));
+  charts.forEach(u => u.setScale('x', { min: from / 1000, max: to / 1000 }));
+  markOverview();
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(load, 300);
+}
+function setPreset(p) {
+  const now = Date.now();
+  applyRange(p === 'All' ? (allFirst || now - 10 * 365 * D) : now - PRESETS[p], now, p);
+}
+function load() {
+  const s = ++seq;
+  $('#level').textContent = 'Loading…';
+  rpc('getSeries', range.from, range.to).then(d => {
+    if (s !== seq) return;
+    series = d; showErr(null); build();
+  }).catch(e => { if (s === seq) { $('#level').textContent = ''; showErr(e); } });
+}
+function loadOverview() {
+  return rpc('getSeries', 0, Date.now()).then(d => {
+    ovData = d;
+    const firsts = Object.values(d.nodes).map(n => n.x[0]).filter(v => v != null);
+    allFirst = firsts.length ? Math.min(...firsts) : null;
+    buildOverview();
+    if (!series) renderLegend();
+    if (live === 'All') setPreset('All');
+  }).catch(showErr);
+}
+function tick() { refreshStatus(); if (live) setPreset(live); }
+
+// ---------- admin ----------
+function admin(name, args, done) {
+  const key = $('#akey').value.trim(), m = $('#amsg');
+  if (!key) { m.textContent = 'Enter the admin key first.'; return; }
+  m.textContent = 'Working…';
+  rpc(name, key, ...args).then(r => { m.textContent = done(r); refreshStatus(); }).catch(e => { m.textContent = 'Error: ' + errMsg(e); });
+}
+function wireAdmin() {
+  const k = $('#akey');
+  k.value = store('sessionStorage', 'air_admin_key') || '';
+  k.addEventListener('change', () => store('sessionStorage', 'air_admin_key', k.value.trim()));
+  const say = t => { $('#amsg').textContent = t; };
+  $('#rnGo').onclick = () => {
+    const id = $('#rnNode').value, name = $('#rnName').value.trim();
+    if (!id || !name) return say('Pick a node and enter a name.');
+    admin('adminRename', [id, name], () => 'Renamed.');
+  };
+  $('#delGo').onclick = () => {
+    const v = $('#delDate').value;
+    if (!v) return say('Pick a date.');
+    if (!confirm(`Delete ALL raw and hourly data before ${v} for every node?\nThis cannot be undone.`)) return;
+    admin('adminDeleteBefore', [fromDay(v)], r => `Deleted ${r.rawDeleted} raw and ${r.hourlyDeleted} hourly rows.`);
+  };
+  $('#retGo').onclick = () => {
+    const d = Number($('#retDays').value);
+    if (!Number.isInteger(d) || d < 1 || d > 365) return say('Retention must be a whole number from 1 to 365.');
+    admin('adminSetRetention', [d], () => `Raw retention set to ${d} days.`);
+  };
+  $('#tzGo').onclick = () => {
+    const tz = $('#tz').value.trim();
+    try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { return say('Unknown timezone: ' + tz); }
+    if (!tz) return say('Enter a timezone.');
+    admin('adminSetTimezone', [tz], () => `Timezone set to ${tz}.`);
+  };
+  $('#otaGo').onclick = () => {
+    const id = $('#otaNode').value, url = $('#otaUrl').value.trim(), sha = $('#otaSha').value.trim().toLowerCase();
+    if (!id) return say('Pick a node.');
+    if (!/^https?:\/\/\S+$/i.test(url)) return say('URL must start with http:// or https://');
+    if (sha && !/^[0-9a-f]{64}$/.test(sha)) return say('SHA-256 must be 64 hex characters.');
+    if (/^http:/i.test(url) && !sha) return say('http:// URLs need a SHA-256.');
+    admin('adminRequestOta', [id, url, sha], () => 'Update requested; the node picks it up after its next upload.');
+  };
+  $('#otaCancel').onclick = () => {
+    const id = $('#otaNode').value;
+    if (id) admin('adminCancelOta', [id], () => 'Update request cancelled.');
+  };
+}
+
+// ---------- wiring ----------
+function setUnitLabel() { $('#unit').textContent = F ? '°F' : '°C'; $('#unit').setAttribute('aria-pressed', String(F)); }
+function rebuildAll() { build(); buildOverview(); renderTiles(); }
+$('#presets').addEventListener('click', e => { const p = e.target.closest('[data-p]'); if (p) setPreset(p.dataset.p); });
+$('#applyDates').onclick = () => {
+  const f = $('#from').value, t = $('#to').value;
+  if (!f || !t) return showErr('Pick both dates.');
+  if (fromDay(t) < fromDay(f)) return showErr('"To" must not be before "From".');
+  showErr(null);
+  applyRange(fromDay(f), fromDay(t) + D, null);
+};
+$('#legend').addEventListener('click', e => {
+  const b = e.target.closest('[data-id]');
+  if (!b) return;
+  const id = b.dataset.id;
+  hidden.has(id) ? hidden.delete(id) : hidden.add(id);
+  build(); buildOverview();
+});
+const dewBox = $('#dewOn');
+dewBox.checked = dewOn;
+dewBox.onchange = () => { dewOn = dewBox.checked; store('localStorage', 'air_dew', dewOn ? '1' : '0'); build(); };
+$('#unit').onclick = () => { F = !F; store('localStorage', 'air_unit', F ? 'F' : 'C'); setUnitLabel(); rebuildAll(); };
+$('#reload').onclick = () => { tick(); if (!live) load(); };
+$('#csv').onclick = exportCsv;
+let rsz = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rsz);
+  rsz = setTimeout(() => {
+    charts.forEach(u => u.setSize({ width: width(u.root.parentNode), height: u.height }));
+    if (ov) { ov.setSize({ width: width($('#cO')), height: 80 }); markOverview(); }
+  }, 150);
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rebuildAll);
+setInterval(() => { if (!document.hidden) tick(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+
+setUnitLabel();
+wireAdmin();
+refreshStatus();
+loadOverview();
+setPreset('24h');
+</script>
+</body>
+</html>
