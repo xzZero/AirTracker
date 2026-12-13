@@ -2,6 +2,7 @@
 docs/
 .qodo/
 .claude/
+.superpowers/
 tools/build.local.env
 *.local.*
 *.env

@@ -5,7 +5,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 1
 fail=0
 
-bad_paths=$(git ls-files | grep -E '^(docs/|\.qodo/|\.claude/)|(^|/)config\.json$|build\.local\.env$|\.local\.|\.env$|\.bin$|\.csv$|(^|/)(logs|captures)/|(^|/)build-|sdkconfig\.esp32|(^|/)sdkconfig$' || true)
+bad_paths=$(git ls-files | grep -E '^(docs/|\.qodo/|\.claude/|\.superpowers/)|(^|/)config\.json$|build\.local\.env$|\.local\.|\.env$|\.bin$|\.csv$|(^|/)(logs|captures)/|(^|/)build-|sdkconfig\.esp32|(^|/)sdkconfig$' || true)
 if [ -n "$bad_paths" ]; then echo "private files tracked:"; echo "$bad_paths"; fail=1; fi
 
 patterns='script\.google\.com/macros/s/[A-Za-z0-9_-]{20,}|gh[opsu]_[A-Za-z0-9]{20,}|[A-Za-z0-9._%+-]+@gmail\.com'
