@@ -1,0 +1,29 @@
+# private docs and local tooling state
+docs/
+.qodo/
+.claude/
+tools/build.local.env
+*.local.*
+*.env
+
+# credentials
+firmware/config.json
+
+# build outputs
+firmware/build*/
+firmware/sdkconfig
+firmware/sdkconfig.esp32*
+!firmware/sdkconfig.defaults*
+firmware/test/target/build*/
+firmware/test/target/sdkconfig
+firmware/test/target/sdkconfig.esp32*
+!firmware/test/target/sdkconfig.defaults*
+firmware/managed_components/
+*.bin
+
+# test data
+*.csv
+logs/
+captures/
+
+node_modules/
