@@ -24,6 +24,7 @@ firmware/managed_components/
 
 # test data
 *.csv
+!firmware/partitions.csv
 logs/
 captures/
 
