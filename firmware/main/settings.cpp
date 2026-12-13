@@ -42,12 +42,17 @@ esp_err_t settings_load(Settings& s) {
   esp_err_t e = nvs_open(kNs, NVS_READONLY, &h);
   if (e == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
   if (e != ESP_OK) return e;
-  Settings tmp;
-  size_t len = sizeof(tmp);
-  e = nvs_get_blob(h, kBlob, &tmp, &len);
+  // Copy the common prefix so a blob written by an older/newer image still loads after OTA.
+  // shortcut: only append-only changes to Settings stay compatible; add a version field if a
+  // field is ever resized or reordered.
+  static uint8_t raw[1024];
+  size_t len = 0;
+  e = nvs_get_blob(h, kBlob, nullptr, &len);
+  if (e == ESP_OK && (len == 0 || len > sizeof(raw))) e = ESP_ERR_NVS_INVALID_LENGTH;
+  if (e == ESP_OK) e = nvs_get_blob(h, kBlob, raw, &len);
   nvs_close(h);
-  if (e == ESP_OK && len == sizeof(tmp)) {
-    s = tmp;
+  if (e == ESP_OK) {
+    std::memcpy(&s, raw, len < sizeof(s) ? len : sizeof(s));  // missing tail keeps defaults
     // Guard against unterminated strings from a corrupt blob.
     s.wifi_ssid[sizeof(s.wifi_ssid) - 1] = 0;
     s.wifi_password[sizeof(s.wifi_password) - 1] = 0;
@@ -56,7 +61,7 @@ esp_err_t settings_load(Settings& s) {
     s.node_name[sizeof(s.node_name) - 1] = 0;
     return ESP_OK;
   }
-  return (e == ESP_OK || e == ESP_ERR_NVS_NOT_FOUND) ? ESP_OK : e;
+  return (e == ESP_ERR_NVS_NOT_FOUND || e == ESP_ERR_NVS_INVALID_LENGTH) ? ESP_OK : e;
 }
 
 esp_err_t settings_save(const Settings& s) {

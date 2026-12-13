@@ -109,7 +109,7 @@ details.card summary{cursor:pointer;font-weight:600}
     <button type="button" id="tzGo">Save</button></div></fieldset>
   <fieldset><legend>Firmware update (OTA)</legend><div class="row">
     <label>Node <select class="nodesel" id="otaNode"></select></label>
-    <label>Image URL <input type="url" id="otaUrl" placeholder="http://192.168.1.10:8000/air.bin"></label>
+    <label>Image URL <input type="url" id="otaUrl" maxlength="255" placeholder="http://192.168.1.10:8000/air.bin"></label>
     <label>SHA-256 <input class="sha" id="otaSha" placeholder="required for http://" spellcheck="false"></label>
     <button type="button" id="otaGo">Request update</button>
     <button type="button" id="otaCancel">Cancel update</button></div>

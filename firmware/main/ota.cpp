@@ -67,6 +67,8 @@ esp_err_t ota_from_url(const char* url, const char* sha256_hex) {
   esp_http_client_config_t cfg = {};
   cfg.url = url;
   cfg.timeout_ms = 15000;
+  cfg.buffer_size = 4096;  // long redirect Location headers (Drive, GitHub) overflow 512 B
+  cfg.buffer_size_tx = 2048;
   cfg.disable_auto_redirect = true;  // redirects handled below so the open/read flow works
   cfg.crt_bundle_attach = esp_crt_bundle_attach;  // unused for http://, needed if it redirects to https
   esp_http_client_handle_t c = esp_http_client_init(&cfg);

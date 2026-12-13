@@ -57,11 +57,13 @@ RTC_DATA_ATTR uint32_t s_last_sample_ts;
 RTC_DATA_ATTR bool s_sensor_ok;
 RTC_DATA_ATTR char s_ota_result[24];  // result waiting to be reported ("" = none)
 RTC_DATA_ATTR char s_fw_tag[17];       // image that owns this RTC state
+RTC_DATA_ATTR bool s_ota_trying;       // set while run_ota downloads; still set = watchdog cut it
 
 char s_payload[8192];
 char s_reply[768];
 esp_timer_handle_t s_watchdog;
 int64_t s_wake_us;
+bool s_verify_pending;  // running image is pending-verify: a stuck cycle must restart (rollback)
 
 uint32_t now_s() { return static_cast<uint32_t>(time(nullptr)); }
 
@@ -73,6 +75,7 @@ void deep_sleep_ms(uint64_t ms) {
 
 void watchdog_fire(void*) {
   ESP_LOGE(TAG, "cycle watchdog expired");
+  if (s_verify_pending) esp_restart();  // full bootloader pass rolls the unverified image back
   deep_sleep_ms(1000);
 }
 
@@ -105,6 +108,7 @@ void reset_rtc_state() {
   s_last_sample_ts = 0;
   s_sensor_ok = false;
   s_ota_result[0] = '\0';
+  s_ota_trying = false;
   s_boot_id = esp_random();
 }
 
@@ -116,7 +120,8 @@ bool jumper_fitted() {
   gpio_config(&io);
   vTaskDelay(pdMS_TO_TICKS(5));
   bool low = gpio_get_level(kJumper) == 0;
-  gpio_reset_pin(kJumper);  // no pull-up current through a fitted jumper while asleep
+  gpio_reset_pin(kJumper);
+  gpio_pullup_dis(kJumper);  // reset_pin enables the pull-up: no current through a fitted jumper while asleep
   return low;
 }
 
@@ -235,7 +240,9 @@ bool upload_once(const Settings& st, const char* id, OtaRequest& ota) {
 void run_ota(const OtaRequest& ota) {
   ESP_LOGI(TAG, "OTA from %s", ota.url);
   watchdog_arm(kOtaWatchdogMs);
+  s_ota_trying = true;
   esp_err_t err = ota_from_url(ota.url, ota.sha[0] ? ota.sha : nullptr);
+  s_ota_trying = false;
   net_stop();
   if (err == ESP_OK) {
     ota_set_pending();
@@ -271,6 +278,10 @@ void run() {
   bool deep_wake = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
   if (!rtc_state_is_ours()) deep_wake = false;
   if (!deep_wake) reset_rtc_state();
+  if (s_ota_trying) {  // the OTA watchdog cut the last download short
+    s_ota_trying = false;
+    strlcpy(s_ota_result, "failed:timeout", sizeof(s_ota_result));
+  }
   init_system();
 
   Settings st;
@@ -282,7 +293,8 @@ void run() {
   node_id(id, sizeof(id));
   bool pending_verify = ota_is_pending_verify();
   // A verified image (or the old one after a rollback) reports the OTA outcome.
-  if (!deep_wake && !pending_verify) {
+  // g_upload_now: the portal may have marked the image valid just before its deep-sleep hop.
+  if ((!deep_wake || g_upload_now) && !pending_verify) {
     if (const char* r = ota_take_result()) strlcpy(s_ota_result, r, sizeof(s_ota_result));
   }
   if (!deep_wake) {
@@ -307,23 +319,40 @@ void run() {
   bool forced = g_upload_now;  // portal "Upload now" (set before a 1 s deep sleep)
   g_upload_now = false;
   if (configured && (forced || pending_verify || upload_due(s_sched, now))) {
+    // Book a failure first so a watchdog abort (deep sleep, RTC kept) still backs off.
+    const SchedState before = s_sched;
+    on_upload_result(s_sched, now, false, st.upload_interval_s);
+    s_verify_pending = pending_verify;
+    // No OTA in a cycle that verifies an image or reports an OTA result: the server's
+    // re-offer would re-flash the same image before "ok" ever reaches it.
+    const bool may_ota = !pending_verify && !s_ota_result[0];
     watchdog_arm(kUploadWatchdogMs);
     OtaRequest ota{};
     bool ok = false;
     for (int i = 0; i < (pending_verify ? kVerifyTries : 1) && !ok; i++) {
       if (i > 0) {
+        watchdog_arm(kVerifyRetryMs + kUploadWatchdogMs);
         vTaskDelay(pdMS_TO_TICKS(kVerifyRetryMs));
         watchdog_arm(kUploadWatchdogMs);
       }
       ok = upload_once(st, id, ota);
     }
+    if (pending_verify && !ok) {
+      ESP_LOGE(TAG, "new firmware failed verification, restarting to roll back");
+      esp_restart();
+    }
     if (ok && pending_verify) {
       ota_mark_valid();
+      s_verify_pending = false;
       if (const char* r = ota_take_result()) strlcpy(s_ota_result, r, sizeof(s_ota_result));
       ESP_LOGI(TAG, "new firmware verified");
     }
+    s_sched = before;
     on_upload_result(s_sched, now_s(), ok, st.upload_interval_s);
-    if (ok && ota.url[0]) run_ota(ota);  // restarts on success
+    if (ok && ota.url[0]) {
+      if (may_ota) run_ota(ota);  // restarts on success
+      else net_stop();            // upload_once left Wi-Fi up for the download
+    }
   }
 
   uint32_t awake_ms = static_cast<uint32_t>((esp_timer_get_time() - s_wake_us) / 1000);

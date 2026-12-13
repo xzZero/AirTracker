@@ -68,7 +68,7 @@ struct dns_server_handle {
     Parse the name from the packet from the DNS name format to a regular .-seperated name
     returns the pointer to the next part of the packet
 */
-static char *parse_dns_name(char *raw_name, char *parsed_name, size_t parsed_name_max_len)
+static char *parse_dns_name(char *raw_name, const char *end, char *parsed_name, size_t parsed_name_max_len)
 {
 
     char *label = raw_name;
@@ -76,7 +76,14 @@ static char *parse_dns_name(char *raw_name, char *parsed_name, size_t parsed_nam
     int name_len = 0;
 
     do {
-        int sub_name_len = *label;
+        // AirTracker: bounds check and unsigned length (char is signed on Xtensa).
+        if (label >= end) {
+            return NULL;
+        }
+        int sub_name_len = (uint8_t)*label;
+        if (label + 1 + sub_name_len >= end) {
+            return NULL;
+        }
         // (len + 1) since we are adding  a '.'
         name_len += (sub_name_len + 1);
         if (name_len > parsed_name_max_len) {
@@ -135,15 +142,17 @@ static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t 
 
     // Respond to all questions based on configured rules
     for (int qd_i = 0; qd_i < qd_count; qd_i++) {
-        char *name_end_ptr = parse_dns_name(cur_qd_ptr, name, sizeof(name));
-        if (name_end_ptr == NULL) {
-            ESP_LOGE(TAG, "Failed to parse DNS question: %s", cur_qd_ptr);
+        char *name_end_ptr = parse_dns_name(cur_qd_ptr, dns_reply + req_len, name, sizeof(name));
+        if (name_end_ptr == NULL || name_end_ptr + sizeof(dns_question_t) > dns_reply + req_len) {
+            ESP_LOGE(TAG, "Failed to parse DNS question");
             return -1;
         }
 
         dns_question_t *question = (dns_question_t *)(name_end_ptr);
         uint16_t qd_type = ntohs(question->type);
         uint16_t qd_class = ntohs(question->class);
+        char *this_qd_ptr = cur_qd_ptr;
+        cur_qd_ptr = name_end_ptr + sizeof(dns_question_t);  // AirTracker: upstream never advanced it
 
         ESP_LOGD(TAG, "Received type: %d | Class: %d | Question for: %s", qd_type, qd_class, name);
 
@@ -158,7 +167,7 @@ static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t 
                         esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey(h->entry[i].if_key), &ip_info);
                         ip.addr = ip_info.ip.addr;
                         break;
-                    } else if (h->entry->ip.addr != IPADDR_ANY) {
+                    } else if (h->entry[i].ip.addr != IPADDR_ANY) {
                         ip.addr = h->entry[i].ip.addr;
                         break;
                     }
@@ -168,8 +177,9 @@ static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t 
                 continue;
             }
             dns_answer_t *answer = (dns_answer_t *)cur_ans_ptr;
+            cur_ans_ptr += sizeof(dns_answer_t);
 
-            answer->ptr_offset = htons(0xC000 | (cur_qd_ptr - dns_reply));
+            answer->ptr_offset = htons(0xC000 | (this_qd_ptr - dns_reply));
             answer->type = htons(qd_type);
             answer->class = htons(qd_class);
             answer->ttl = htonl(ANS_TTL_SEC);

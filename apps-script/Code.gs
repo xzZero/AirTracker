@@ -139,7 +139,7 @@ function doPost(e) {
       const c = cleanSample(s);
       if (!c) return;
       const ts = sampleTs(now, s.age);
-      if (now - ts > LIMITS.maxAgeMs) return;
+      if (ts > now || now - ts > LIMITS.maxAgeMs) return; // negative age would break the near-sorted log
       out.push([ts, id, cell_(c.t), cell_(c.h), cell_(c.p)]);
       if (!newest || ts > newest.ts) newest = { ts: ts, t: c.t, h: c.h, p: c.p };
       if (ts < curHour) dirty = Math.min(dirty, hourStart(ts));
@@ -321,7 +321,7 @@ function adminRequestOta(key, id, url, sha256) {
   assertAdmin_(key);
   url = String(url || '').trim();
   sha256 = String(sha256 || '').trim().toLowerCase();
-  if (url.length > 400 || !otaValid(url, sha256)) throw new Error('Invalid OTA URL / SHA-256 (http needs a SHA-256)');
+  if (url.length > 255 || !otaValid(url, sha256)) throw new Error('Invalid OTA URL / SHA-256 (http needs a SHA-256)');
   return updateNode_(id, function (row) { row[NC.ota_url] = url; row[NC.ota_sha256] = sha256; row[NC.ota_state] = 'pending'; });
 }
 

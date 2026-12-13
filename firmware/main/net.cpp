@@ -56,7 +56,10 @@ esp_err_t request(const char* url, const char* body, char* reply, size_t reply_l
   esp_http_client_config_t cfg = {};
   cfg.url = url;
   cfg.method = body ? HTTP_METHOD_POST : HTTP_METHOD_GET;
-  cfg.timeout_ms = 15000;
+  cfg.timeout_ms = 10000;
+  // Google's redirect Location and the echo GET line far exceed the 512-byte defaults.
+  cfg.buffer_size = 4096;
+  cfg.buffer_size_tx = 2048;
   cfg.disable_auto_redirect = true;
   cfg.crt_bundle_attach = esp_crt_bundle_attach;
   cfg.event_handler = on_http;

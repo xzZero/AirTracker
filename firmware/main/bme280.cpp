@@ -36,7 +36,8 @@ esp_err_t Bme280::init() {
   }
 
   uint16_t addr = 0;
-  for (uint16_t a : {0x77, 0x76}) {
+  static constexpr uint16_t kAddrs[] = {0x77, 0x76};
+  for (uint16_t a : kAddrs) {
     if (i2c_master_probe(bus_, a, kTimeoutMs) == ESP_OK) {
       addr = a;
       break;
@@ -76,7 +77,7 @@ esp_err_t Bme280::read_forced(int32_t& adc_t, int32_t& adc_p, int32_t& adc_h) {
   // ctrl_hum only takes effect after a ctrl_meas write, so it goes first.
   esp_err_t e = write_reg(kRegCtrlHum, 0x04);  // humidity x8
   if (e == ESP_OK) e = write_reg(kRegConfig, 0x00);
-  if (e == ESP_OK) e = write_reg(kRegCtrlMeas, 0x92);  // T x4, P x4, forced
+  if (e == ESP_OK) e = write_reg(kRegCtrlMeas, 0x92);  // T x8, P x8, forced
   if (e != ESP_OK) return e;
 
   esp_sleep_enable_timer_wakeup(60000);

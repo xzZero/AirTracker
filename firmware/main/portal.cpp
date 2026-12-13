@@ -125,6 +125,12 @@ esp_err_t send_json(httpd_req_t* req, cJSON* j) {
   return err;
 }
 
+// A pending-verify image that serves the portal works; keep it rather than let the reset
+// or deep-sleep hop roll it back. Not for the OTA handlers: the boot slot has moved there.
+void keep_image() {
+  if (ota_is_pending_verify()) ota_mark_valid();
+}
+
 void restart_soon() {
   vTaskDelay(pdMS_TO_TICKS(1000));
   esp_restart();
@@ -173,12 +179,14 @@ esp_err_t h_save(httpd_req_t* req) {
   if (!read_body(req, body, sizeof(body))) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Bad request");
   if (const char* e = save_form(body)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, e);
   httpd_resp_sendstr(req, "Saved, restarting");
+  keep_image();
   restart_soon();
   return ESP_OK;
 }
 
 esp_err_t h_restart(httpd_req_t* req) {
   httpd_resp_sendstr(req, "Restarting");
+  keep_image();
   restart_soon();
   return ESP_OK;
 }
@@ -190,6 +198,7 @@ esp_err_t h_upload_now(httpd_req_t* req) {
     if (const char* e = save_form(body)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, e);
   }
   g_upload_now = true;
+  keep_image();
   httpd_resp_sendstr(req, "Saved, uploading now");
   vTaskDelay(pdMS_TO_TICKS(1000));
   esp_wifi_stop();
@@ -211,6 +220,7 @@ esp_err_t h_off(httpd_req_t* req) {
 esp_err_t h_factory(httpd_req_t* req) {
   if (settings_erase() != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Erase failed");
   httpd_resp_sendstr(req, "Factory reset, restarting");
+  keep_image();
   restart_soon();
   return ESP_OK;
 }
