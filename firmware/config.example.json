@@ -1,0 +1,9 @@
+{
+  "wifi_ssid": "YOUR_WIFI",
+  "wifi_password": "YOUR_WIFI_PASSWORD",
+  "script_url": "https://script.google.com/macros/s/YOUR_ID/exec",
+  "token": "YOUR_TOKEN",
+  "node_name": "",
+  "sample_interval_s": 60,
+  "upload_interval_s": 300
+}
