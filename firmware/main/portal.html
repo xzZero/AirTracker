@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirTracker setup</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:32rem;margin:0 auto;padding:1rem;color:#222;background:#fafafa}
+h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
+label{display:block;margin:.8rem 0 .2rem;font-weight:600}
+input,select{width:100%;box-sizing:border-box;padding:.6rem;font-size:1rem;border:1px solid #999;border-radius:4px}
+button{padding:.7rem 1rem;font-size:1rem;margin:.6rem .4rem 0 0;border:0;border-radius:4px;background:#1565c0;color:#fff}
+button.alt{background:#555}button.warn{background:#b71c1c}
+#msg{margin-top:1rem;padding:.6rem;background:#fff3cd;display:none}
+small{color:#555}
+</style>
+</head>
+<body>
+<h1>AirTracker setup</h1>
+<small id="fw"></small>
+<form id="f">
+<label for="nets">Wi-Fi network</label>
+<select id="nets"><option value="">Scanning…</option></select>
+<input id="ssid" name="ssid" maxlength="32" placeholder="or type the network name" required>
+<label for="password">Password</label>
+<input id="password" name="password" type="password" maxlength="64" autocomplete="off">
+<label for="name">Node name</label>
+<input id="name" name="name" maxlength="32" placeholder="empty = node ID">
+<label for="sample">Sample interval (s, 10–3600)</label>
+<input id="sample" name="sample" type="number" min="10" max="3600">
+<label for="upload">Upload interval (s, sample–3600)</label>
+<input id="upload" name="upload" type="number" min="10" max="3600">
+<label for="url">Apps Script URL</label>
+<input id="url" name="url" type="url" maxlength="255" placeholder="https://script.google.com/macros/s/…/exec" required>
+<label for="token">Token</label>
+<input id="token" name="token" maxlength="64" required>
+<button type="submit">Save</button>
+<button type="button" id="up">Save and upload now</button>
+</form>
+<h2>Device</h2>
+<button type="button" class="alt" data-post="/restart">Restart</button>
+<button type="button" class="alt" data-post="/off" data-ask="Turn off? Only RESET or a power cycle wakes it.">Turn off</button>
+<button type="button" class="warn" data-post="/factory" data-ask="Erase all settings?">Factory reset</button>
+<h2>Firmware update</h2>
+<label for="bin">From file (.bin)</label>
+<input id="bin" type="file" accept=".bin">
+<button type="button" id="otaf">Upload firmware</button>
+<form id="ou">
+<label for="ourl">From URL</label>
+<input id="ourl" name="url" type="url" placeholder="https://… or http://…">
+<label for="sha">SHA-256 (required for http://)</label>
+<input id="sha" name="sha" maxlength="64" pattern="[0-9a-fA-F]{64}">
+<button type="submit">Download and install</button>
+</form>
+<div id="msg"></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+function say(t){var m=$('msg');m.textContent=t;m.style.display='block';m.scrollIntoView()}
+function post(u,body){
+  say('Working…');
+  return fetch(u,{method:'POST',body:body}).then(function(r){return r.text()}).then(say,function(){say('Connection lost (the node may be restarting).')});
+}
+function form(){return new URLSearchParams(new FormData($('f')))}
+fetch('/settings.json').then(function(r){return r.json()}).then(function(s){
+  ['ssid','name','url','token','sample','upload'].forEach(function(k){$(k).value=s[k]});
+  if(s.has_password)$('password').placeholder='saved (leave empty to keep)';
+  $('fw').textContent='Firmware '+s.fw;
+});
+fetch('/scan').then(function(r){return r.json()}).then(function(l){
+  var n=$('nets');n.textContent='';
+  var o=document.createElement('option');o.value='';o.textContent=l.length?'Choose a network…':'No networks found';n.appendChild(o);
+  l.forEach(function(a){o=document.createElement('option');o.value=a.ssid;o.textContent=a.ssid+' ('+a.rssi+' dBm)';n.appendChild(o)});
+});
+$('nets').onchange=function(){if(this.value)$('ssid').value=this.value};
+$('f').onsubmit=function(e){e.preventDefault();post('/save',form())};
+$('up').onclick=function(){if($('f').reportValidity())post('/upload-now',form())};
+document.querySelectorAll('[data-post]').forEach(function(b){b.onclick=function(){
+  if(!b.dataset.ask||confirm(b.dataset.ask))post(b.dataset.post,'')}});
+$('otaf').onclick=function(){var f=$('bin').files[0];if(!f)return say('Choose a .bin file first.');say('Uploading…');post('/ota',f)};
+$('ou').onsubmit=function(e){e.preventDefault();post('/ota-url',new URLSearchParams(new FormData($('ou'))))};
+</script>
+</body>
+</html>

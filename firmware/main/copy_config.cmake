@@ -1,0 +1,13 @@
+# Copy config.json into the build dir, or write "{}" when it does not exist.
+if(EXISTS "${SRC}")
+    file(READ "${SRC}" content)
+else()
+    set(content "{}")
+endif()
+set(old "")
+if(EXISTS "${OUT}")
+    file(READ "${OUT}" old)
+endif()
+if(NOT content STREQUAL old)
+    file(WRITE "${OUT}" "${content}")
+endif()
