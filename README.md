@@ -26,7 +26,7 @@ BME280 address 0x77 or 0x76 (auto-detected). 3.3 V only.
    Wi-Fi, the ingest URL and the token. `config.json` is gitignored.
 3. Build tools: install ESP-IDF v5.2.1, copy `tools/build.local.env.example` to
    `tools/build.local.env` and set the paths.
-4. Build and flash:
+4. Build and flash (full guide: [firmware/README.md](firmware/README.md)):
    ```bash
    tools/idf-build.sh c6          # or s3
    tools/idf-flash.sh c6 COM5     # add "monitor" to watch the log
@@ -46,7 +46,7 @@ factory reset, firmware update).
 ## Tests
 
 ```bash
-node --test apps-script/test       # backend logic
+node --test apps-script/test/*.test.mjs   # backend logic
 tools/idf-build.sh test            # on-device unit tests (ESP32-C6)
 tools/idf-flash.sh test COM5 monitor
 ```

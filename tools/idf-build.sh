@@ -36,7 +36,7 @@ acquire_lock() {
       release_lock; sleep 5; continue
     fi
     # a VM may have claimed the lane between our checks
-    if [ -d "$lock_root/LANE1.lock" ]; then release_lock; sleep 60; continue; fi
+    if [ -d "$lock_root/LANE1.lock" ] || proc_running 'qemu-system-x86_64\.exe'; then release_lock; sleep 60; continue; fi
     echo "[lock] acquired $LOCK_HELD"
     return 0
   done
