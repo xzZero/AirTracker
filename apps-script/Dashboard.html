@@ -124,7 +124,7 @@ if (typeof google === 'undefined') {
   const D = 864e5, H = 36e5, now0 = Date.now(), start = now0 - 2 * 365 * D;
   const N = [['a1', 'Living room'], ['b2', 'Cellar'], ['c3', 'Attic']];
   const T = (k, x) => 21 - k * 4 + 2.5 * Math.sin(x / D * 2 * Math.PI) + 5 * Math.sin(x / D / 365 * 2 * Math.PI) + Math.sin(x * 7e-7 + k);
-  const Hu = (k, x) => 48 + k * 9 + 9 * Math.sin(x / D * 2 * Math.PI + 1 + k);
+  const Hu = (k, x) => 48 + k * 9 + 9 * Math.sin(x / D * 2 * Math.PI + 1 + k) + 7 * Math.sin(x / D / 365 * 2 * Math.PI + 2);
   const P = (k, x) => 1013 + 8 * Math.sin(x / (5 * D)) - k * 3;
   const dewC = (t, h) => { const g = Math.log(h / 100) + 17.62 * t / (243.12 + t); return 243.12 * g / (17.62 - g); };
   const STUB = {

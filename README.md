@@ -7,6 +7,20 @@ years of history.
 
 **No binaries are published.** Build the firmware yourself with your own credentials.
 
+## Screenshots
+
+Dashboard, last 24 hours (demo data):
+
+![Dashboard, 24 hours](images/dashboard.png)
+
+Dashboard, two years at daily detail with min-max bands:
+
+![Dashboard, two years](images/dashboard-history.png)
+
+Setup page served by the node over its own Wi-Fi access point:
+
+<img src="images/portal.png" alt="Setup portal" width="320">
+
 ## Hardware
 
 | Signal | ESP32-C6 | ESP32-S3 |
