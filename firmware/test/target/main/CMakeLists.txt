@@ -11,4 +11,5 @@ idf_component_register(
          "${app_main_dir}/settings_validate.cpp"
          "${app_main_dir}/ota_check.cpp"
     INCLUDE_DIRS "." "${app_main_dir}"
-    REQUIRES unity)
+    REQUIRES unity
+    WHOLE_ARCHIVE)  # keep TEST_CASE objects: nothing references them

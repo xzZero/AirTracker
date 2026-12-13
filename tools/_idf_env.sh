@@ -14,7 +14,7 @@ resolve_target() {
     *) echo "unknown target '$1' (c6|s3|test)" >&2; exit 2 ;;
   esac
   BUILD_DIR="$PROJ/build-$1"
-  SDKCONFIG="$PROJ/sdkconfig.$TARGET"
+  SDKCONFIG="sdkconfig.$TARGET"   # CMake resolves this against the project dir
 }
 
 # run_idf <idf.py args...> : runs idf.py inside a cmd.exe shell with the ESP-IDF env loaded

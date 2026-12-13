@@ -30,7 +30,9 @@ TEST_CASE("range rejects", "[pure]") {
   Reading out;
   bool any = filter_apply(s, {90, -1, 200}, 60, out);
   TEST_ASSERT_FALSE(any);
-  TEST_ASSERT_TRUE(std::isnan(out.t) && std::isnan(out.h) && std::isnan(out.p));
+  TEST_ASSERT_FLOAT_IS_NAN(out.t);
+  TEST_ASSERT_FLOAT_IS_NAN(out.h);
+  TEST_ASSERT_FLOAT_IS_NAN(out.p);
   TEST_ASSERT_EQUAL_UINT32(3, s.glitches);
 }
 
@@ -38,8 +40,8 @@ TEST_CASE("jump confirm", "[pure]") {
   FilterState s = fresh();
   Reading out;
   TEST_ASSERT_TRUE(filter_apply(s, {22, 50, 1000}, 60, out));
-  TEST_ASSERT_FALSE(filter_apply(s, {28, 50, 1000}, 60, out));  // t held
-  TEST_ASSERT_TRUE(std::isnan(out.t));
+  TEST_ASSERT_TRUE(filter_apply(s, {28, 50, 1000}, 60, out));  // t held, h/p valid
+  TEST_ASSERT_FLOAT_IS_NAN(out.t);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 50.0f, out.h);
   TEST_ASSERT_TRUE(filter_apply(s, {28.2f, 50, 1000}, 60, out));
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 28.2f, out.t);
@@ -51,7 +53,7 @@ TEST_CASE("jump drop", "[pure]") {
   Reading out;
   filter_apply(s, {22, 50, 1000}, 60, out);
   filter_apply(s, {28, 50, 1000}, 60, out);
-  TEST_ASSERT_TRUE(std::isnan(out.t));
+  TEST_ASSERT_FLOAT_IS_NAN(out.t);
   TEST_ASSERT_TRUE(filter_apply(s, {22.1f, 50, 1000}, 60, out));
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 22.1f, out.t);
   TEST_ASSERT_EQUAL_UINT32(1, s.glitches);
